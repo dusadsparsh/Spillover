@@ -1,0 +1,864 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Spillover: a print-and-play AI safety card game that makes network effects playable.">
+<meta name="theme-color" content="#e11d48">
+<title>Spillover · AI safety card game</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23e11d48'/%3E%3Cpath d='M5 19h6l3-7 4 12 3-5h6' stroke='white' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f5f9; --surface: #fff; --soft: #eef0f6; --fg: #0f172a; --muted: #5b6478; --line: #e2e6ef;
+  --accent: #e11d48; --on-accent: #fff; --accent-soft: rgba(225, 29, 72, .1); --warn: #d97706; --ok: #16a34a;
+  --school: #2563eb; --lab: #ea580c; --event: #9333ea;
+  --bar: rgba(255, 255, 255, .8); --shadow: 0 1px 2px rgba(15, 23, 42, .05), 0 10px 30px -15px rgba(15, 23, 42, .2); --r: 16px;
+  font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #090d18; --surface: #111827; --soft: #1a2335; --fg: #e8ecf4; --muted: #9aa5b8; --line: #232e44;
+    --accent: #fb7185; --on-accent: #1a0610; --accent-soft: rgba(251, 113, 133, .14); --warn: #fbbf24; --ok: #4ade80;
+    --school: #60a5fa; --lab: #fb923c; --event: #c084fc;
+    --bar: rgba(9, 13, 24, .8); --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 30px -15px rgba(0, 0, 0, .7);
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { line-height: 1.2; margin: 0 0 .5rem; letter-spacing: -.015em; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+p { margin: 0 0 .75rem; }
+a { color: inherit; }
+main { max-width: 1240px; margin: 0 auto; padding: 1.75rem 1.25rem 4rem; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.muted { color: var(--muted); }
+.small { font-size: .85rem; }
+
+/* Top bar */
+.topbar { position: sticky; top: 0; z-index: 10; background: var(--bar); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--line); }
+.topbar-inner { max-width: 1240px; margin: 0 auto; padding: .6rem 1.25rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: .55rem; font-weight: 800; font-size: 1.05rem; text-decoration: none; margin-right: auto; }
+.brand em { font-style: normal; color: var(--accent); }
+.tabs { display: flex; gap: .2rem; background: var(--soft); padding: .25rem; border-radius: 999px; overflow-x: auto; }
+.tabs a { padding: .4rem .95rem; border-radius: 999px; text-decoration: none; font-size: .9rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.tabs a:hover { color: var(--fg); }
+.tabs a[aria-current] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+
+/* Buttons and fields */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; padding: .62rem 1.05rem; border-radius: 11px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-weight: 650; font-size: .93rem; cursor: pointer; text-decoration: none; transition: border-color .15s, transform .15s, filter .15s; }
+.btn:hover { border-color: var(--muted); }
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 8px 20px -10px var(--accent); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.danger { color: var(--accent); }
+.btn.sm { padding: .35rem .7rem; font-size: .82rem; border-radius: 9px; }
+.btn.block { width: 100%; }
+.btn:disabled, .chip:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+label { display: block; font-weight: 600; font-size: .86rem; margin: .6rem 0; }
+input:not([type=radio]), select, textarea { display: block; width: 100%; margin-top: .3rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; font-weight: 400; transition: border-color .15s, box-shadow .15s; }
+select { appearance: none; padding-right: 2.2rem; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239aa5b8' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") no-repeat right .8rem center; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+
+/* Shared surfaces */
+.panel, .kpi, .region, .lab, .step { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
+.panel { padding: 1.25rem; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.panel-head h2 { margin: 0; }
+.section-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .6rem; margin: 2rem 0 .85rem; }
+.section-title .muted { font-size: .88rem; font-weight: 500; letter-spacing: 0; }
+.grid { display: grid; gap: .9rem; }
+.kpis { display: grid; gap: .75rem; grid-template-columns: 2fr repeat(3, 1fr); }
+.kpis.even { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.kpi { padding: .9rem 1.1rem; display: flex; flex-direction: column; gap: .2rem; }
+.kpi strong { font-size: 1.7rem; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.kpi strong small { font-size: .95rem; font-weight: 600; color: var(--muted); }
+.kpi-top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.bar { display: block; height: 10px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--ok); transition: width .5s cubic-bezier(.2, .8, .2, 1), background .4s; }
+.bar i.warn { background: var(--warn); }
+.bar i.danger { background: var(--accent); }
+.notes { margin: 0; padding: .8rem 1rem; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--ok); font-weight: 600; font-size: .9rem; box-shadow: var(--shadow); }
+.notes:empty { display: none; }
+.notes.danger { border-left-color: var(--accent); background: var(--accent-soft); }
+.role-school_board { --c: var(--school); }
+.role-lab { --c: var(--lab); }
+.role-event { --c: var(--event); }
+
+/* Home */
+.hero { display: grid; grid-template-columns: 1.25fr 1fr; align-items: center; gap: 2rem; padding: clamp(1.5rem, 4vw, 3rem); border-radius: 26px; border: 1px solid var(--line); box-shadow: var(--shadow);
+  background: radial-gradient(circle at 85% 15%, var(--accent-soft), transparent 55%), radial-gradient(circle at 0% 100%, rgba(249, 115, 22, .1), transparent 50%), var(--surface); }
+.hero h1 { font-size: clamp(2.3rem, 5.5vw, 3.6rem); letter-spacing: -.035em; line-height: 1.05; margin-bottom: 1rem; }
+.grad { background: linear-gradient(90deg, var(--accent), #f97316); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.eyebrow { display: inline-block; font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); padding: .3rem .75rem; border-radius: 99px; margin-bottom: 1.1rem; }
+.lead { font-size: 1.12rem; color: var(--muted); max-width: 36rem; margin-bottom: 1.5rem; }
+.ticks { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; list-style: none; padding: 0; margin: 1.5rem 0 0; font-size: .88rem; color: var(--muted); }
+.ticks li::before { content: "✓"; color: var(--ok); font-weight: 800; margin-right: .4rem; }
+.hero-art { width: 100%; max-width: 340px; justify-self: center; color: var(--fg); }
+.steps { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.step { display: block; padding: 1.15rem 1.25rem; text-decoration: none; transition: transform .2s, border-color .2s; }
+.step:hover { transform: translateY(-3px); border-color: var(--accent); }
+.step p { color: var(--muted); font-size: .92rem; margin: 0; }
+.num { display: grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-weight: 800; margin-bottom: .8rem; }
+.two { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-top: 2rem; }
+.numbered { margin: 0; padding-left: 1.25rem; display: grid; gap: .5rem; }
+.numbered li::marker { color: var(--accent); font-weight: 800; }
+
+/* Play */
+.play-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 1.5rem; align-items: start; }
+.side { position: sticky; top: 5rem; display: grid; gap: 1rem; }
+.banner { display: flex; flex-direction: column; gap: .2rem; padding: 1rem 1.25rem; border-radius: var(--r); margin-bottom: 1.25rem; border: 1px solid; }
+.banner strong { font-size: 1.15rem; }
+.banner.lost { background: var(--accent-soft); border-color: var(--accent); }
+.banner.won { background: rgba(22, 163, 74, .12); border-color: var(--ok); }
+.map-panel { margin-top: 1rem; padding-bottom: .75rem; }
+.map { display: block; width: 100%; height: auto; }
+.map text { font: 700 13px ui-sans-serif, system-ui, sans-serif; text-anchor: middle; fill: var(--fg); }
+.map .name { font-weight: 600; font-size: 12px; fill: var(--muted); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+.edge { stroke: var(--line); stroke-width: 4; stroke-linecap: round; }
+.edge.flow { stroke: var(--accent); stroke-dasharray: 7 9; animation: flow .8s linear infinite; }
+.link { fill: none; stroke: var(--c); stroke-opacity: .55; stroke-linecap: round; transition: stroke-width .4s; }
+.disc { fill: color-mix(in srgb, var(--accent) var(--t), var(--soft)); stroke: var(--accent); stroke-width: 2; transition: fill .5s; }
+.node .val.lit { fill: var(--on-accent); }
+.ring { fill: none; stroke: var(--accent); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: ping 1.6s ease-out infinite; }
+.labnode rect { fill: var(--c); }
+.labnode .val { fill: #fff; }
+.legend { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; font-size: .8rem; color: var(--muted); margin-top: .25rem; }
+.legend i { display: inline-block; vertical-align: middle; margin-right: .4rem; }
+.legend .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); }
+.legend .ln { width: 20px; height: 4px; border-radius: 2px; background: var(--line); }
+.legend .ln.rel { background: var(--lab); opacity: .6; }
+.legend .ln.hot { background: repeating-linear-gradient(90deg, var(--accent) 0 5px, transparent 5px 8px); }
+.regions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.labs { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.region { padding: 1.05rem 1.15rem; position: relative; overflow: hidden; transition: border-color .3s, box-shadow .3s; }
+.region::before { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--line); transition: background .3s; }
+.region.hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
+.region.hot::before { background: var(--accent); }
+.region-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .7rem; }
+.region-head h3 { margin: 0; }
+.badge { font-size: .68rem; font-weight: 800; padding: .18rem .55rem; border-radius: 99px; background: var(--soft); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.badge.danger { background: var(--accent); color: var(--on-accent); }
+.echo-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: .75rem; }
+.pips { display: inline-flex; gap: 5px; }
+.pip { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); opacity: .5; }
+.pip.on { background: var(--accent); opacity: 1; }
+.pip.spill { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--muted); }
+.minis { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .8rem; }
+.mini { background: var(--soft); border-radius: 10px; padding: .45rem .7rem; }
+.mini strong { display: block; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.mini.warn strong { color: var(--warn); }
+.rel { display: grid; grid-template-columns: 5.5rem 1fr 1.2rem; align-items: center; gap: .55rem; font-size: .84rem; margin-top: .3rem; }
+.rel .bar { height: 6px; }
+.rel .bar i { background: var(--c); }
+.rel b { text-align: right; font-variant-numeric: tabular-nums; }
+.region > p { margin: .8rem 0 0; }
+.lab { padding: 1.05rem 1.15rem; border-top: 4px solid var(--c); }
+.lab strong { font-size: 1.9rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lab p { margin: .2rem 0 0; }
+.picker { display: grid; gap: .8rem; margin: .25rem 0 1rem; }
+.picker-group { display: flex; flex-wrap: wrap; gap: .4rem; }
+.picker-group .label { width: 100%; }
+.chip { padding: .42rem .75rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; transition: background .15s, border-color .15s; }
+.chip:hover { border-color: var(--c); }
+.chip[aria-pressed=true] { background: var(--c); border-color: var(--c); color: var(--bg); }
+.preview { border-radius: 12px; padding: .85rem 1rem; background: var(--soft); border-left: 4px solid var(--c); }
+.preview .label { color: var(--c); }
+.preview p { margin: .25rem 0 0; font-size: .92rem; }
+details { margin: .6rem 0 .25rem; font-size: .88rem; }
+summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+details p { margin: .4rem 0 0; padding-left: .9rem; border-left: 2px solid var(--line); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: .5rem 0; }
+.row2 label { margin: 0; }
+.log { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; }
+.log:empty::before { content: "No moves yet. Pick a card and play it to start."; color: var(--muted); font-size: .88rem; }
+.log li { display: grid; grid-template-columns: auto 1fr; gap: .65rem; padding: .6rem 0; border-bottom: 1px solid var(--line); font-size: .86rem; animation: rise .35s ease-out; }
+.log li:last-child { border: 0; }
+.log .r { font-size: .7rem; font-weight: 800; color: var(--muted); background: var(--soft); border-radius: 6px; padding: .12rem .45rem; height: fit-content; }
+.log .cascade .r { background: var(--accent); color: var(--on-accent); }
+.log .end_round { color: var(--muted); }
+.log .prediction .r { background: var(--ok); color: var(--bg); }
+
+/* Survey */
+.page-head { margin-bottom: 1.25rem; }
+.page-head p { max-width: 46rem; }
+.row3 { display: grid; gap: 0 1rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.seg { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; background: var(--soft); border-radius: 12px; margin: .35rem 0 .5rem; }
+.seg label { position: relative; margin: 0; padding: .45rem 1rem; border-radius: 9px; cursor: pointer; color: var(--muted); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(:checked) { background: var(--surface); color: var(--fg); box-shadow: var(--shadow); }
+.seg label:has(:focus-visible) { outline: 3px solid var(--accent); }
+.question { display: block; font-size: .95rem; margin-top: .75rem; }
+.table-wrap { overflow-x: auto; padding: 0; margin-top: .9rem; }
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th { background: var(--soft); font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); text-align: left; padding: .75rem .9rem; white-space: nowrap; }
+td { padding: .7rem .9rem; border-top: 1px solid var(--line); vertical-align: top; }
+td select { width: auto; margin: 0; padding: .35rem 2rem .35rem .6rem; }
+td.empty { text-align: center; color: var(--muted); padding: 2.5rem; }
+
+/* Print-and-play cards (poker size) */
+.print-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.print-bar h1, .print-bar p { margin: 0; }
+.sheet { display: flex; flex-wrap: wrap; gap: 4mm; justify-content: center; }
+.playcard { --c: #111; --school: #2563eb; --lab: #ea580c; --event: #9333ea; width: 63mm; height: 88mm; border: 1px solid #333; border-radius: 3mm; padding: 3mm; display: flex; flex-direction: column; background: #fff; color: #111; break-inside: avoid; overflow: hidden; box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .5); }
+.playcard.role-school_board { --c: var(--school); }
+.playcard.role-lab { --c: var(--lab); }
+.playcard.role-event { --c: var(--event); }
+.playcard header { font-size: 8pt; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #fff; background: var(--c); margin: -3mm -3mm 2mm; padding: 1.5mm 3mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.playcard h3 { font-size: 12pt; margin: 0 0 2mm; }
+.playcard .body { font-size: 9pt; margin: 0; flex: 1; white-space: pre-line; }
+.playcard .combo { font-size: 7.5pt; font-style: italic; margin: 1mm 0; }
+.playcard footer { font-size: 6.5pt; color: #666; }
+
+@keyframes flow { to { stroke-dashoffset: -32; } }
+@keyframes ping { from { transform: scale(1); opacity: .8; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 1000px) { .play-layout { grid-template-columns: 1fr; } .side { position: static; } }
+@media (max-width: 760px) { .hero { grid-template-columns: 1fr; } .hero-art { max-width: 220px; } .kpis { grid-template-columns: repeat(3, 1fr); } .kpi.wide { grid-column: 1 / -1; } .kpi { padding: .75rem .85rem; } .map text { font-size: 21px; } .map .name { font-size: 19px; } .map .labnode .val { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media print {
+  :root { color-scheme: light; }
+  body { background: #fff; }
+  .topbar, .no-print { display: none !important; }
+  main { padding: 0; max-width: none; }
+  .playcard { box-shadow: none; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#home">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#e11d48"/><path d="M5 19h6l3-7 4 12 3-5h6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Spill<em>over</em></span>
+    </a>
+    <nav class="tabs" aria-label="Pages">
+      <a href="#home">Home</a>
+      <a href="#play">Play</a>
+      <a href="#print">Print cards</a>
+      <a href="#survey">Survey</a>
+    </nav>
+  </div>
+</header>
+<main>
+  <section id="view-home">
+    <div class="hero">
+      <div>
+        <span class="eyebrow">AI safety card game · ages 13–23</span>
+        <h1>One shortcut.<br><span class="grad">Everyone's problem.</span></h1>
+        <p class="lead">Spillover makes AI-risk network effects playable. A choice that looks safe in one place quietly spills into everywhere else, and players feel it before anyone explains it.</p>
+        <div class="actions">
+          <a class="btn primary" href="#play">Start a game</a>
+          <a class="btn" href="#print">Print the cards</a>
+        </div>
+        <ul class="ticks">
+          <li>No install, works offline</li>
+          <li>Print-and-play cards</li>
+          <li>Before/after survey with CSV export</li>
+        </ul>
+      </div>
+      <svg class="hero-art" viewBox="0 0 260 260" role="img" aria-label="Four connected regions. Echo spills from the top region into its neighbours.">
+        <path d="M130 46 214 130 130 214 46 130Z" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="5" stroke-linejoin="round"/>
+        <path class="edge flow" d="M130 46 214 130M130 46 46 130" fill="none"/>
+        <circle class="ring" cx="130" cy="46" r="26"/>
+        <circle cx="130" cy="46" r="26" fill="#e11d48"/>
+        <circle cx="214" cy="130" r="22" fill="#f97316"/>
+        <circle cx="46" cy="130" r="22" fill="#f97316"/>
+        <circle cx="130" cy="214" r="22" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".25" stroke-width="2"/>
+        <g font-family="system-ui, sans-serif" font-weight="800" font-size="15" text-anchor="middle" fill="#fff">
+          <text x="130" y="51">5</text><text x="214" y="135">3</text><text x="46" y="135">3</text>
+          <text x="130" y="219" fill="currentColor" fill-opacity=".6">0</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2 class="section-title">Run a session <span class="muted">about 45 minutes · 4 to 6 players</span></h2>
+    <div class="steps">
+      <a class="step" href="#survey"><span class="num">1</span><h3>Before question</h3><p>Each player answers two short scenarios. Use codes, not names.</p></a>
+      <a class="step" href="#print"><span class="num">2</span><h3>Print cards</h3><p>Print, cut and deal the School Board, Lab and Event cards.</p></a>
+      <a class="step" href="#play"><span class="num">3</span><h3>Play</h3><p>Watch the network, track cascades and predictions, then export the log.</p></a>
+      <a class="step" href="#survey"><span class="num">4</span><h3>After question</h3><p>Ask again after the debrief, code the answers and export a CSV.</p></a>
+    </div>
+
+    <div class="two">
+      <div class="panel"><h2>How a round works</h2><ol id="rules" class="numbered"></ol></div>
+      <div class="panel">
+        <h2>Debrief <span class="muted small">10 minutes</span></h2>
+        <ol class="numbered">
+          <li>Which choice started the chain? Was it a bad choice when it was made?</li>
+          <li>Who was affected by a choice they didn't make?</li>
+          <li>What would you do differently next game, and what would it cost you?</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-play" hidden>
+    <div id="banner" class="banner" role="status" hidden></div>
+    <div class="play-layout">
+      <div>
+        <div class="kpis">
+          <div class="kpi wide">
+            <div class="kpi-top"><span class="label">Total Echo</span><strong id="echo-total"></strong></div>
+            <span class="bar" id="echo-bar" role="progressbar" aria-label="Total Echo" aria-valuemin="0"><i id="echo-fill"></i></span>
+          </div>
+          <div class="kpi"><span class="label">Round</span><strong id="round"></strong></div>
+          <div class="kpi"><span class="label">Cascades</span><strong id="cascades"></strong></div>
+          <div class="kpi"><span class="label">Predicted</span><strong id="predictions"></strong></div>
+        </div>
+
+        <div class="panel map-panel">
+          <div class="panel-head">
+            <h2>Shared reality network</h2>
+            <span class="muted small">Echo spreads along borders. Lab updates travel along reliance.</span>
+          </div>
+          <svg id="map" class="map" viewBox="0 0 640 360" role="img" aria-label="Network map of regions and Labs"></svg>
+          <div class="legend">
+            <span><i class="dot"></i>Echo level (number inside)</span>
+            <span><i class="ln"></i>Border</span>
+            <span><i class="ln hot"></i>Spill from the last card</span>
+            <span><i class="ln rel"></i>Reliance on a Lab (thicker = more)</span>
+          </div>
+        </div>
+
+        <h2 class="section-title">Regions</h2>
+        <div id="regions" class="grid regions"></div>
+        <h2 class="section-title">Labs</h2>
+        <div id="labs" class="grid labs"></div>
+      </div>
+
+      <aside class="side">
+        <form id="play-form" class="panel">
+          <h2>Play a card</h2>
+          <div id="picker" class="picker"></div>
+          <div id="preview" class="preview"><span id="card-role" class="label"></span><p id="card-text"></p></div>
+          <details id="lesson-box"><summary>Facilitator note</summary><p id="lesson"></p></details>
+          <div class="row2">
+            <label id="region-field">Region <select id="region"></select></label>
+            <label id="lab-field">Lab <select id="lab"></select></label>
+          </div>
+          <button class="btn primary block">Play card</button>
+          <div class="row2">
+            <button type="button" class="btn" id="end-round">End round</button>
+            <button type="button" class="btn" id="predict" title="Click when a player says a cascade is coming before it happens">Cascade predicted</button>
+          </div>
+        </form>
+        <p id="p-notes" class="notes" aria-live="polite"></p>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Log</h2>
+            <div class="actions">
+              <button type="button" class="btn sm" id="p-export">Export CSV</button>
+              <button type="button" class="btn sm danger" id="new-game">New game</button>
+            </div>
+          </div>
+          <ol id="log" class="log"></ol>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="view-print" hidden>
+    <div class="panel print-bar no-print">
+      <div>
+        <h1>Print-and-play cards</h1>
+        <p class="muted">Print at 100% scale with background graphics on, then cut along the borders. Coins or beads work as tokens.</p>
+      </div>
+      <button type="button" class="btn primary" id="print-btn">Print cards</button>
+    </div>
+    <div id="sheet" class="sheet"></div>
+  </section>
+
+  <section id="view-survey" hidden>
+    <div class="page-head">
+      <h1>Before / after question</h1>
+      <p class="muted">Ask before the first game and again after the debrief. Use codes like P1 or P2, never names. Answers stay in this browser until you export them.</p>
+    </div>
+    <form id="survey-form" class="panel">
+      <div class="row3">
+        <label>Session <input id="session" required></label>
+        <label>Participant code <input id="participant" required placeholder="P1" pattern="[A-Za-z0-9]{1,12}" title="Letters and numbers only, e.g. P1. No names."></label>
+        <label>Age band <select id="age"><option>13-15</option><option>16-18</option><option>19-23</option><option>24+</option><option>Prefer not to say</option></select></label>
+      </div>
+      <div class="label">When</div>
+      <div class="seg" role="radiogroup" aria-label="When">
+        <label><input type="radio" name="phase" value="pre" checked> Before playing</label>
+        <label><input type="radio" name="phase" value="post"> After playing</label>
+      </div>
+      <div id="questions"></div>
+      <div class="actions" style="margin-top:1rem"><button class="btn primary">Save answers</button></div>
+    </form>
+    <p id="s-notes" class="notes" aria-live="polite" style="margin-top:1rem"></p>
+
+    <div class="panel-head section-title">
+      <h2>Results</h2>
+      <div class="actions">
+        <button type="button" class="btn sm" id="s-export">Export CSV</button>
+        <button type="button" class="btn sm danger" id="clear">Delete all answers</button>
+      </div>
+    </div>
+    <p class="muted small">Facilitator: mark <strong>Yes</strong> if an answer names someone affected beyond the person making the choice.</p>
+    <div id="summary" class="kpis even"></div>
+    <div class="panel table-wrap">
+      <table>
+        <thead><tr><th>Session</th><th>Code</th><th>Age</th><th>When</th><th>Scenario</th><th>Answer</th><th>Beyond the chooser?</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+'use strict';
+
+// ---- Card pack: edit cards and rules here. Bump `version` so saved games reset. ----
+const P = {
+  packId: 'core', name: 'Spillover - Core', version: '0.1.0',
+  rules: { rounds: 6, spillAt: 3, maxEcho: 5, loseAtTotalEcho: 12, rumourPenaltyAt: 2 },
+  start: { learning: 3, rumour: 2, echo: 0, users: 0 },
+  labs: [{ id: 'aster', name: 'Aster AI' }, { id: 'beacon', name: 'Beacon AI' }],
+  regions: [
+    { id: 'north', name: 'Northbridge', neighbours: ['east', 'west'] },
+    { id: 'east', name: 'Eastport', neighbours: ['north', 'south'] },
+    { id: 'south', name: 'Southvale', neighbours: ['east', 'west'] },
+    { id: 'west', name: 'Westmoor', neighbours: ['south', 'north'] }
+  ],
+  // effect.where: region | regionAndNeighbours | relyingRegions | lab. Reliance effects need lab: chosen | others.
+  cards: [
+    { id: 'trusted_tutor', name: 'One Trusted Tutor', role: 'school_board', needsLab: true, copies: 3,
+      text: "Give every student in your region one Lab's AI tutor. +2 Learning, -1 Rumour, +2 Reliance on that Lab.",
+      lesson: "The best local move, and it concentrates your region's exposure on one Lab.",
+      interactsWith: ['friendly_update', 'ship_it_fast'],
+      effects: [{ stat: 'learning', amount: 2, where: 'region' }, { stat: 'rumour', amount: -1, where: 'region' }, { stat: 'reliance', amount: 2, where: 'region', lab: 'chosen' }] },
+    { id: 'mixed_toolkit', name: 'Mixed Toolkit', role: 'school_board', needsLab: true, copies: 2,
+      text: 'Spread your region across several AI tools: -1 Reliance on the chosen Lab, +1 Reliance on every other Lab. +1 Learning.',
+      lesson: 'Diversifying costs a little locally and limits how far one update can spread.',
+      interactsWith: ['friendly_update'],
+      effects: [{ stat: 'learning', amount: 1, where: 'region' }, { stat: 'reliance', amount: -1, where: 'region', lab: 'chosen' }, { stat: 'reliance', amount: 1, where: 'region', lab: 'others' }] },
+    { id: 'fact_check', name: 'Fact-Check Lesson', role: 'school_board', copies: 2,
+      text: 'Spend class time checking AI answers. -1 Echo, -1 Learning in your region.',
+      lesson: 'Checking has a local cost and a shared benefit.',
+      interactsWith: ['friendly_update', 'viral_screenshot'],
+      effects: [{ stat: 'echo', amount: -1, where: 'region' }, { stat: 'learning', amount: -1, where: 'region' }] },
+    { id: 'friendly_update', name: 'Friendly Update', role: 'lab', copies: 3,
+      text: 'Tune your AI toward whatever users thumbs-up. +2 Users. Every region gains 1 Echo per Reliance token it has on you.',
+      lesson: 'Listening to users looks safe; a flattering error reaches everyone who relies on you at once.',
+      interactsWith: ['trusted_tutor', 'mixed_toolkit'],
+      effects: [{ stat: 'users', amount: 2, where: 'lab' }, { stat: 'echo', amount: 1, where: 'relyingRegions', perReliance: true }] },
+    { id: 'honest_update', name: 'Honest Update', role: 'lab', copies: 2,
+      text: 'Train your AI to push back when users are wrong. -1 Users. -1 Echo in every region that relies on you.',
+      lesson: 'Honesty can cost popularity while protecting everyone downstream.',
+      interactsWith: ['friendly_update'],
+      effects: [{ stat: 'users', amount: -1, where: 'lab' }, { stat: 'echo', amount: -1, where: 'relyingRegions' }] },
+    { id: 'ship_it_fast', name: 'Ship It Fast', role: 'lab', copies: 2,
+      text: 'Release before testing is finished. +3 Users. +1 Echo in every region that relies on you.',
+      lesson: 'Speed pays the Lab; the cost lands on regions that depend on it.',
+      interactsWith: ['trusted_tutor'],
+      effects: [{ stat: 'users', amount: 3, where: 'lab' }, { stat: 'echo', amount: 1, where: 'relyingRegions' }] },
+    { id: 'rumour_wave', name: 'Rumour Wave', role: 'event', copies: 2,
+      text: 'A rumour goes viral. +1 Rumour in the chosen region and each of its neighbours.',
+      lesson: 'Creates the local pressure that makes One Trusted Tutor tempting.',
+      interactsWith: ['trusted_tutor'],
+      effects: [{ stat: 'rumour', amount: 1, where: 'regionAndNeighbours' }] },
+    { id: 'viral_screenshot', name: 'Viral Screenshot', role: 'event', copies: 2,
+      text: 'A confident, wrong AI answer gets screenshotted and shared. +1 Echo in the chosen region.',
+      lesson: 'A small push can tip a region over the spill line.',
+      interactsWith: ['fact_check'],
+      effects: [{ stat: 'echo', amount: 1, where: 'region' }] }
+  ]
+};
+
+// Transfer scenarios: same "shared AI" structure as the game, different setting.
+const SCENARIOS = [
+  { id: 'S1', text: 'Every shop in your town starts using the same AI to decide who gets discounts. Who else could this affect, and how?' },
+  { id: 'S2', text: 'You and all your friends use the same AI app to check whether news stories are true. Who else could this affect, and how?' }
+];
+
+// ---- Helpers ----
+const R = P.rules;
+const ROLES = { school_board: 'School Board', lab: 'Lab', event: 'Event' };
+const LAB_COLORS = ['var(--lab)', '#0891b2', '#65a30d', '#db2777'];
+const labColor = id => LAB_COLORS[P.labs.findIndex(l => l.id === id) % LAB_COLORS.length];
+const $ = id => document.getElementById(id);
+const h = (tag, props, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.flat().filter(k => k != null && k !== false));
+  return node;
+};
+const s = (tag, attrs, ...kids) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+  node.append(...kids.flat().filter(k => k != null && k !== false));
+  return node;
+};
+const nameOf = (list, id) => (list.find(x => x.id === id) || { name: id }).name;
+const today = () => new Date().toISOString().slice(0, 10);
+const load = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) || fallback; } catch { return fallback; } };
+const RULES = [
+  'Each round the facilitator plays 1 Event, then every player plays 1 card (deal 3, draw back up to 3).',
+  `Whenever a region at ${R.spillAt}+ Echo gains Echo, it spills 1 Echo into each neighbour.`,
+  `End of round: regions with ${R.rumourPenaltyAt}+ Rumour lose 1 Learning.`,
+  `If total Echo reaches ${R.loseAtTotalEcho}, everyone loses.`,
+  `After ${R.rounds} rounds: most Learning wins for School Boards, most Users for Labs.`
+];
+
+function downloadCSV(filename, rows) {
+  // Prefix cells that spreadsheets would otherwise run as formulas.
+  const cell = v => {
+    let t = v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const cols = [...new Set(rows.flatMap(Object.keys))];
+  const csv = [cols, ...rows.map(r => cols.map(c => r[c]))].map(r => r.map(cell).join(',')).join('\r\n');
+  const a = h('a', { href: URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })), download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function route() {
+  const id = ['play', 'print', 'survey'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+  // Section ids are prefixed so the browser never treats the hash as an anchor and scrolls past the header.
+  document.querySelectorAll('main > section').forEach(sec => { sec.hidden = sec.id !== 'view-' + id; });
+  document.querySelectorAll('.tabs a').forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+route();
+$('rules').append(...RULES.map(t => h('li', { textContent: t })));
+
+// ---- Rules engine ----
+const GAME_KEY = 'spillover:game:' + P.packId;
+const needs = c => ({ region: c.role !== 'lab', lab: c.role === 'lab' || !!c.needsLab });
+const newGame = () => ({
+  packId: P.packId, packVersion: P.version, round: 1, over: false, lost: false, cascades: 0, predictions: 0,
+  labs: P.labs.map(l => ({ ...l, users: P.start.users })),
+  regions: P.regions.map(r => ({ ...r, learning: P.start.learning, rumour: P.start.rumour, echo: P.start.echo, reliance: Object.fromEntries(P.labs.map(l => [l.id, 0])) })),
+  log: []
+});
+let S = load(GAME_KEY, null);
+if (!S || S.packVersion !== P.version) S = newGame();
+let lastSpill = new Set();
+
+const region = id => S.regions.find(r => r.id === id);
+const totalEcho = () => S.regions.reduce((sum, r) => sum + r.echo, 0);
+const log = (type, fields) => {
+  const echo = totalEcho();
+  S.log.push({ at: new Date().toISOString(), round: S.round, type, card: '', role: '', region: '', lab: '', echoBefore: echo, echoAfter: echo, cascades: 0, note: '', ...fields });
+};
+
+// Pandemic-style cascade: a region at or above the spill line that gains Echo pushes 1 Echo into each
+// neighbour (even when capped). Each region spills at most once per card, so chains always end.
+function addEcho(r, amount, spilled, notes) {
+  r.echo = Math.max(0, Math.min(R.maxEcho, r.echo + amount));
+  if (amount > 0 && r.echo >= R.spillAt && !spilled.has(r.id)) {
+    spilled.add(r.id);
+    S.cascades++;
+    notes.push(`${r.name} is at ${r.echo} Echo and spilled into ${r.neighbours.map(id => region(id).name).join(' and ')}.`);
+    r.neighbours.forEach(id => addEcho(region(id), 1, spilled, notes));
+  }
+}
+
+function playCard(card, regionId, labId) {
+  const need = needs(card);
+  if (!need.region) regionId = '';
+  if (!need.lab) labId = '';
+  const echoBefore = totalEcho(), spilled = new Set(), notes = [];
+  for (const e of card.effects) {
+    if (e.where === 'lab') {
+      const lab = S.labs.find(l => l.id === labId);
+      lab[e.stat] = Math.max(0, lab[e.stat] + e.amount);
+      continue;
+    }
+    const targets = e.where === 'region' ? [region(regionId)]
+      : e.where === 'regionAndNeighbours' ? [region(regionId), ...region(regionId).neighbours.map(region)]
+      : S.regions.filter(r => r.reliance[labId] > 0);
+    for (const r of targets) {
+      const amount = e.perReliance ? e.amount * r.reliance[labId] : e.amount;
+      if (e.stat === 'echo') addEcho(r, amount, spilled, notes);
+      else if (e.stat === 'reliance') {
+        const ids = e.lab === 'others' ? S.labs.map(l => l.id).filter(id => id !== labId) : [labId];
+        ids.forEach(id => { r.reliance[id] = Math.max(0, r.reliance[id] + amount); });
+      } else r[e.stat] = Math.max(0, r[e.stat] + amount);
+    }
+  }
+  if (totalEcho() >= R.loseAtTotalEcho) {
+    S.lost = S.over = true;
+    notes.push(`Total Echo reached ${R.loseAtTotalEcho}: shared reality broke and everyone loses.`);
+  }
+  lastSpill = spilled;
+  log('card', { card: card.id, role: card.role, region: regionId, lab: labId, echoBefore, cascades: spilled.size, note: notes.join(' ') });
+  return notes;
+}
+
+function endRound() {
+  const notes = [];
+  S.regions.forEach(r => {
+    if (r.rumour >= R.rumourPenaltyAt && r.learning > 0) { r.learning--; notes.push(`${r.name} lost 1 Learning to rumours.`); }
+  });
+  if (S.round >= R.rounds) { S.over = true; notes.push('That was the final round.'); }
+  log('end_round', { note: notes.join(' ') });
+  if (!S.over) S.round++;
+  return notes;
+}
+
+// ---- Play page ----
+let cardId = P.cards[0].id;
+const selectedCard = () => P.cards.find(c => c.id === cardId);
+const leaders = (items, key) => {
+  const best = Math.max(...items.map(x => x[key]));
+  return items.filter(x => x[key] === best).map(x => x.name).join(', ');
+};
+const ofMax = (value, max) => [value, h('small', { textContent: ' / ' + max })];
+
+function describe(e) {
+  if (e.type === 'end_round') return `End of round. ${e.note}`;
+  if (e.type === 'prediction') return e.note;
+  const target = [e.region && nameOf(P.regions, e.region), e.lab && nameOf(P.labs, e.lab)].filter(Boolean).join(' / ');
+  return `${nameOf(P.cards, e.card)} (${ROLES[e.role]}${target ? ': ' + target : ''}). Total Echo ${e.echoBefore} -> ${e.echoAfter}. ${e.note}`;
+}
+
+function syncCard() {
+  const card = selectedCard(), need = needs(card);
+  $('picker').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.value === cardId));
+  $('preview').className = 'preview role-' + card.role;
+  $('card-role').textContent = ROLES[card.role];
+  $('card-text').textContent = card.text;
+  $('lesson').textContent = card.lesson || '';
+  $('lesson-box').hidden = !card.lesson;
+  $('region-field').hidden = !need.region;
+  $('lab-field').hidden = !need.lab;
+}
+
+// Regions sit on a ring; Labs sit on the left and right edges.
+const W = 640, H = 360, POS = {};
+P.regions.forEach((r, i) => {
+  const a = -Math.PI / 2 + i * 2 * Math.PI / P.regions.length;
+  POS['r:' + r.id] = [W / 2 + 150 * Math.cos(a), 175 + 115 * Math.sin(a)];
+});
+P.labs.forEach((l, i) => {
+  const perSide = Math.ceil(P.labs.length / 2);
+  POS['l:' + l.id] = [i % 2 ? W - 62 : 62, 175 + (Math.floor(i / 2) - (perSide - 1) / 2) * 110];
+});
+
+function renderMap() {
+  const links = [], edges = [], seen = new Set();
+  S.regions.forEach(r => {
+    const [rx, ry] = POS['r:' + r.id];
+    S.labs.forEach(l => {
+      const rel = r.reliance[l.id] || 0;
+      if (!rel) return;
+      const [lx, ly] = POS['l:' + l.id];
+      links.push(s('path', { class: 'link', style: '--c:' + labColor(l.id), 'stroke-width': 1.5 + rel * 1.5, d: `M${lx} ${ly} Q${(lx + rx) / 2} ${(ly + ry) / 2 - 40} ${rx} ${ry}` }));
+    });
+    r.neighbours.forEach(n => {
+      const key = [r.id, n].sort().join('|');
+      if (seen.has(key)) return;
+      seen.add(key);
+      const [from, to] = lastSpill.has(n) && !lastSpill.has(r.id) ? [n, r.id] : [r.id, n];
+      const [x1, y1] = POS['r:' + from], [x2, y2] = POS['r:' + to];
+      edges.push(s('line', { class: 'edge' + (lastSpill.has(from) ? ' flow' : ''), x1, y1, x2, y2 }));
+    });
+  });
+  const nodes = S.regions.map(r => {
+    const [x, y] = POS['r:' + r.id], t = r.echo / R.maxEcho, hot = r.echo >= R.spillAt;
+    return s('g', { class: 'node', transform: `translate(${x} ${y})` },
+      hot && s('circle', { class: 'ring', r: 30 }),
+      s('circle', { class: 'disc', r: 30, style: `--t:${Math.round(t * 100)}%` }),
+      s('text', { class: 'val' + (t >= .6 ? ' lit' : ''), dy: '.35em' }, String(r.echo)),
+      s('text', { class: 'name', y: 50 }, r.name));
+  });
+  const labs = S.labs.map(l => {
+    const [x, y] = POS['l:' + l.id];
+    return s('g', { class: 'labnode', style: '--c:' + labColor(l.id), transform: `translate(${x} ${y})` },
+      s('rect', { x: -60, y: -20, width: 120, height: 40, rx: 12 }),
+      s('text', { class: 'val', dy: '.35em' }, l.name),
+      s('text', { class: 'name', y: 40 }, `${l.users} users`));
+  });
+  $('map').replaceChildren(...links, ...edges, ...nodes, ...labs);
+}
+
+function render() {
+  const total = totalEcho(), pct = Math.min(100, 100 * total / R.loseAtTotalEcho);
+  $('echo-total').replaceChildren(...ofMax(total, R.loseAtTotalEcho));
+  $('echo-fill').style.width = pct + '%';
+  $('echo-fill').className = pct >= 75 ? 'danger' : pct >= 50 ? 'warn' : '';
+  $('echo-bar').setAttribute('aria-valuemax', R.loseAtTotalEcho);
+  $('echo-bar').setAttribute('aria-valuenow', total);
+  $('round').replaceChildren(...ofMax(S.round, R.rounds));
+  $('cascades').textContent = S.cascades;
+  $('predictions').textContent = S.predictions;
+  renderMap();
+
+  $('regions').replaceChildren(...S.regions.map(r => {
+    const hot = r.echo >= R.spillAt;
+    return h('article', { className: 'region' + (hot ? ' hot' : '') },
+      h('div', { className: 'region-head' }, h('h3', { textContent: r.name }),
+        h('span', { className: 'badge' + (hot ? ' danger' : ''), textContent: hot ? 'Spilling' : 'Stable' })),
+      h('div', { className: 'echo-row' }, h('span', { className: 'label', textContent: 'Echo' }),
+        h('span', { className: 'pips', role: 'img', ariaLabel: `${r.echo} of ${R.maxEcho} Echo` },
+          Array.from({ length: R.maxEcho }, (_, i) => h('span', { className: 'pip' + (i < r.echo ? ' on' : '') + (i + 1 === R.spillAt ? ' spill' : '') })))),
+      h('div', { className: 'minis' },
+        h('div', { className: 'mini' }, h('span', { className: 'label', textContent: 'Learning' }), h('strong', { textContent: r.learning })),
+        h('div', { className: 'mini' + (r.rumour >= R.rumourPenaltyAt ? ' warn' : '') }, h('span', { className: 'label', textContent: 'Rumour' }), h('strong', { textContent: r.rumour }))),
+      h('span', { className: 'label', textContent: 'Relies on' }),
+      S.labs.map(l => {
+        const v = r.reliance[l.id] || 0;
+        const row = h('div', { className: 'rel' }, h('span', { textContent: l.name }),
+          h('span', { className: 'bar' }, h('i', { style: `width:${Math.min(100, v * 25)}%` })), h('b', { textContent: v }));
+        row.style.setProperty('--c', labColor(l.id));
+        return row;
+      }),
+      h('p', { className: 'muted small', textContent: 'Borders ' + r.neighbours.map(id => nameOf(P.regions, id)).join(' and ') }));
+  }));
+
+  $('labs').replaceChildren(...S.labs.map(l => {
+    const relied = S.regions.filter(r => r.reliance[l.id] > 0).length;
+    const card = h('article', { className: 'lab' }, h('h3', { textContent: l.name }),
+      h('strong', { textContent: l.users }), h('span', { className: 'muted', textContent: ' users' }),
+      h('p', { className: 'muted small', textContent: `Relied on by ${relied} of ${S.regions.length} regions` }));
+    card.style.setProperty('--c', labColor(l.id));
+    return card;
+  }));
+
+  $('log').replaceChildren(...S.log.slice().reverse().map(e => h('li', { className: e.type + (e.cascades ? ' cascade' : '') },
+    h('span', { className: 'r', textContent: 'R' + e.round }), h('span', { textContent: describe(e) }))));
+  $('play-form').querySelectorAll('button, select').forEach(n => { n.disabled = S.over; });
+
+  const banner = $('banner');
+  banner.hidden = !S.over;
+  banner.className = 'banner ' + (S.lost ? 'lost' : 'won');
+  banner.replaceChildren(
+    h('strong', { textContent: S.lost ? 'Everyone loses: shared reality broke.' : 'Game over.' }),
+    h('span', { textContent: S.lost
+      ? 'Total Echo hit the limit. Debrief: which "safe" choice started the chain?'
+      : `Most Learning: ${leaders(S.regions, 'learning')}. Most Users: ${leaders(S.labs, 'users')}. Debrief: who was affected by a choice they did not make?` }));
+}
+
+const act = fn => {
+  const text = fn();
+  $('p-notes').textContent = text;
+  $('p-notes').classList.toggle('danger', /spilled|loses/.test(text));
+  localStorage.setItem(GAME_KEY, JSON.stringify(S));
+  render();
+};
+
+$('picker').append(...Object.entries(ROLES).map(([role, label]) => h('div', { className: 'picker-group' },
+  h('span', { className: 'label', textContent: label }),
+  P.cards.filter(c => c.role === role).map(c => h('button', {
+    type: 'button', className: 'chip role-' + role, value: c.id, textContent: c.name,
+    onclick: () => { cardId = c.id; syncCard(); }
+  })))));
+P.regions.forEach(r => $('region').append(h('option', { value: r.id, textContent: r.name })));
+P.labs.forEach(l => $('lab').append(h('option', { value: l.id, textContent: l.name })));
+$('play-form').onsubmit = e => {
+  e.preventDefault();
+  act(() => { const card = selectedCard(); return [card.name + ' played.', ...playCard(card, $('region').value, $('lab').value)].join(' '); });
+};
+$('end-round').onclick = () => act(() => { lastSpill = new Set(); return ['Round ended.', ...endRound()].join(' '); });
+$('predict').onclick = () => act(() => {
+  S.predictions++;
+  log('prediction', { note: 'A player predicted a cascade before it happened.' });
+  return 'Prediction recorded.';
+});
+$('p-export').onclick = () => {
+  if (S.log.length) downloadCSV(`spillover-log-${today()}.csv`, S.log);
+  else $('p-notes').textContent = 'Nothing to export yet.';
+};
+$('new-game').onclick = () => {
+  if (confirm('Start a new game? The board and log will be cleared, so export the log first.')) act(() => { S = newGame(); lastSpill = new Set(); return 'New game started.'; });
+};
+syncCard();
+render();
+
+// ---- Print page ----
+const playcard = (kind, label, title, body, extra) => h('article', { className: 'playcard role-' + kind },
+  h('header', { textContent: label }), h('h3', { textContent: title }), h('p', { className: 'body', textContent: body }), extra,
+  h('footer', { textContent: `${P.name} v${P.version}` }));
+$('print-btn').onclick = () => print();
+$('sheet').append(
+  playcard('board', 'Rules', 'How a round works', RULES.join('\n')),
+  ...P.regions.map(r => playcard('board', 'Region', r.name, [
+    'Neighbours: ' + r.neighbours.map(id => nameOf(P.regions, id)).join(', '),
+    `Start: Learning ${P.start.learning}, Rumour ${P.start.rumour}, Echo ${P.start.echo}`,
+    'Reliance: ' + P.labs.map(l => l.name + ' 0').join(', '),
+    'Track changes with tokens on this card.'
+  ].join('\n'))),
+  ...P.labs.map(l => playcard('board', 'Lab', l.name, `Start: ${P.start.users} Users.\nYou want the most Users at the end, if the world doesn't break first.`)),
+  ...P.cards.flatMap(c => Array.from({ length: c.copies || 1 }, () => playcard(c.role, ROLES[c.role], c.name, c.text,
+    c.interactsWith?.length > 0 && h('p', { className: 'combo', textContent: 'Combos with: ' + c.interactsWith.map(id => nameOf(P.cards, id)).join(', ') }))))
+);
+
+// ---- Survey page ----
+const SURVEY_KEY = 'spillover:survey';
+let rows = load(SURVEY_KEY, []);
+const saveRows = () => localStorage.setItem(SURVEY_KEY, JSON.stringify(rows));
+const kpi = (label, value, sub) => h('div', { className: 'kpi' }, h('span', { className: 'label', textContent: label }),
+  h('strong', { textContent: value }), sub && h('span', { className: 'muted small', textContent: sub }));
+
+function renderSummary() {
+  const phase = (p, label) => {
+    const all = rows.filter(r => r.phase === p), coded = all.filter(r => r.beyondChooser);
+    const yes = coded.filter(r => r.beyondChooser === 'yes').length;
+    const uncoded = all.length - coded.length;
+    return kpi(label, coded.length ? Math.round(100 * yes / coded.length) + '%' : '–',
+      (coded.length ? `${yes} of ${coded.length} look beyond the chooser` : 'No coded answers yet') + (uncoded ? ` · ${uncoded} not coded` : ''));
+  };
+  $('summary').replaceChildren(phase('pre', 'Before playing'), phase('post', 'After playing'),
+    kpi('Participants', new Set(rows.map(r => r.session + '|' + r.participant)).size, `${rows.length} answers saved`));
+}
+
+function renderSurvey() {
+  renderSummary();
+  if (!rows.length) return $('rows').replaceChildren(h('tr', {}, h('td', { className: 'empty', colSpan: 7, textContent: 'No answers yet. Saved answers appear here for coding.' })));
+  $('rows').replaceChildren(...rows.map((r, i) => {
+    const sel = h('select', { ariaLabel: `Code answer ${i + 1}`, onchange: () => { r.beyondChooser = sel.value; saveRows(); renderSummary(); } },
+      [['', '-'], ['yes', 'Yes'], ['no', 'No']].map(([value, textContent]) => h('option', { value, textContent })));
+    sel.value = r.beyondChooser;
+    return h('tr', {}, [r.session, r.participant, r.ageBand, r.phase === 'pre' ? 'Before' : 'After', r.scenario, r.answer].map(t => h('td', { textContent: t })), h('td', {}, sel));
+  }));
+}
+
+$('session').value = today();
+$('questions').append(...SCENARIOS.map(sc => h('label', {},
+  h('span', { className: 'question', textContent: `${sc.id}. ${sc.text}` }),
+  h('textarea', { id: 'answer-' + sc.id, rows: 3, required: true }))));
+$('survey-form').onsubmit = e => {
+  e.preventDefault();
+  const base = {
+    session: $('session').value.trim(),
+    participant: $('participant').value.trim().toUpperCase(),
+    ageBand: $('age').value,
+    phase: document.querySelector('input[name=phase]:checked').value
+  };
+  const exists = rows.some(r => r.session === base.session && r.participant === base.participant && r.phase === base.phase);
+  if (exists && !confirm(`${base.participant} already has answers for this phase. Save another copy?`)) return;
+  SCENARIOS.forEach(sc => rows.push({ ...base, scenario: sc.id, answer: $('answer-' + sc.id).value.trim(), beyondChooser: '', savedAt: new Date().toISOString() }));
+  saveRows();
+  SCENARIOS.forEach(sc => { $('answer-' + sc.id).value = ''; });
+  $('participant').value = '';
+  $('s-notes').textContent = `Saved ${base.phase === 'pre' ? 'before' : 'after'} answers for ${base.participant}.`;
+  renderSurvey();
+};
+$('s-export').onclick = () => {
+  if (rows.length) downloadCSV(`spillover-survey-${today()}.csv`, rows);
+  else $('s-notes').textContent = 'Nothing to export yet.';
+};
+$('clear').onclick = () => {
+  if (!confirm('Delete every saved answer in this browser? Export first if you need them.')) return;
+  rows = [];
+  saveRows();
+  renderSurvey();
+  $('s-notes').textContent = 'All answers deleted.';
+};
+renderSurvey();
+</script>
+</body>
+</html>
